@@ -269,7 +269,7 @@ function delayValue(v){
  const m=String(v??'').match(/-?\d+(?:\.\d+)?/);return m?Number(m[0]):NaN;
 }
 function baseName(path){return String(path||'').replace(/\\/g,'/').split('/').pop();}
-function contentGroupKey(filename){return baseName(filename).replace(/_(?:[+-]?\d+)ms(?=\.wav$)/i,'').toLowerCase();}
+function contentGroupKey(filename){return baseName(filename).replace(/_(?:[+-]?\d+)ms(?=__|\.wav$)/i,'').toLowerCase();}
 function hashText(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);}
 
 function xmlDescendants(node,localName){
@@ -337,25 +337,32 @@ async function readExcelRows(buffer){
   }
   matrix.push(cells);
  }
- const normalizeHeader=v=>String(v??'').replace(/^\uFEFF/,'').trim();
+ const normalizeHeader=v=>String(v??'').replace(/^\uFEFF/,'').replace(/\s+/g,' ').trim();
  const headerRow=matrix.findIndex(r=>{
   const values=Object.values(r).map(normalizeHeader);
-  return values.includes('播放文件')&&values.includes('时延水平');
+  return values.includes('顺序')
+   && values.includes('被试编号')
+   && values.includes('时延水平（ms）')
+   && values.includes('WAV文件名或相对路径');
  });
  if(headerRow<0){
   const preview=matrix.slice(0,5).map(r=>Object.values(r).map(normalizeHeader).join(' | ')).join(' / ');
-  throw new Error(`没有识别到 Excel 表头。读取到的前几行是：${preview||'空白'}。请检查工作表格式。`);
+  throw new Error(`没有识别到新版 BC Excel 表头。需要「顺序」「被试编号」「时延水平（ms）」「WAV文件名或相对路径」；读取到的前几行是：${preview||'空白'}。`);
  }
  const headerCells=matrix[headerRow];
  const maxCol=Math.max(...Object.keys(headerCells).map(Number));
  const headers=Array.from({length:maxCol+1},(_,i)=>normalizeHeader(headerCells[i]));
- if(!headers.includes('播放文件')||!headers.includes('时延水平'))
-  throw new Error('Excel 缺少「播放文件」或「时延水平」列。');
+ const required=['顺序','被试编号','大类场景','场景类型','介入位置','miniblock',
+  '时延水平（ms）','材料题号','WAV文件名或相对路径',
+  '移动后标注最早开始（秒）','移动后标注最晚结束（秒）',
+  'BC持续时长（秒）','BC期间与用户语音重叠时长（秒）'];
+ const missing=required.filter(h=>!headers.includes(h));
+ if(missing.length)throw new Error(`Excel 表头缺少以下字段：${missing.join('、')}。请使用新版 BC「呈现顺序」工作簿。`);
  const rows=[];
  for(const cells of matrix.slice(headerRow+1)){
   const obj={};
   headers.forEach((h,i)=>{if(h)obj[h]=cells[i]??'';});
-  if(String(obj['播放文件']??'').trim()!=='')rows.push(obj);
+  if(String(obj['WAV文件名或相对路径']??'').trim()!=='')rows.push(obj);
  }
  return {headers,rows};
 }
